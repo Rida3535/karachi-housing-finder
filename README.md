@@ -1,58 +1,173 @@
-# Take-Home Exercise: Karachi Housing Finder (Week 2 Portfolio Project)
+# Karachi Housing Finder
 
-## Problem Statement
-> A Karachi property portal receives raw housing listings (`data/raw/listings_raw.csv`) with inconsistent neighborhood spellings (`" dha phase 6 "`, `"DHA-6"`, `"gulshan"`), a duplicate listing (`H101`), broken prices (`-2.5` Cr and a `999.0` Cr typo), and blank `year_built` fields.
->
-> Homebuyers want a clean web app where they can pick their preferred **Bedrooms, Sq Ft, and Budget (PKR Crore)** and instantly see the closest matching homes, compare honest neighborhood and bedroom price charts, and inspect which neighborhoods currently have zero listings.
+A data engineering and analytics project that cleans messy Karachi property listings, stores them in SQLite, finds similar homes based on buyer preferences, and visualizes housing data through an interactive Streamlit dashboard.
 
----
+## Project Overview
 
-## Data Dictionary (`data/raw/` — Keep Untouched!)
-- **`areas.csv` (6 rows):** `area_id`, `area_name`, `zone` (includes `A06 Bahria Town`, which intentionally has **0** listings).
-- **`listings_raw.csv` (23 rows -> 20 clean homes):** `listing_id`, `title`, `area_raw` (messy casing/spaces/aliases), `bedrooms`, `baths`, `sqft`, `price_crore` (contains `-2.5` and `999.0`), `year_built` (4 blank cells — optional, do **NOT** drop!).
+The project processes 23 raw property listings containing duplicate records, inconsistent neighborhood names, invalid prices, and missing construction years.
 
----
+The ETL pipeline cleans the data and produces **20 clean housing listings** for analysis.
 
-## Step-by-Step Build Order
+### Data Cleaning Summary
 
-### Task 1: Repeatable ETL Pipeline (`housing_service.py` -> `run_housing_etl`)
-1. Remove exact duplicate `listing_id` rows (`1` duplicate `H101`).
-2. Clean `area_raw` using `.str.strip().str.lower().map(AREA_MAP)` and attach `area_id` from `areas_df`.
-3. Drop impossible negative/zero prices (`price_crore <= 0`) and extreme outliers above `Q3 + 1.5 * IQR` (`999.0` Cr).
-4. **Avoid silent data loss:** keep all 4 rows with blank `year_built` (do NOT call blind `clean.dropna()`).
-5. Save clean `areas` and `listings` tables into `data/cleaned/karachi_housing.db` with `if_exists="replace"`, and write `data/cleaned/quality_report.json`.
+| Metric | Result |
+|---|---:|
+| Raw Listings | 23 |
+| Duplicate Listings Removed | 1 |
+| Bad / Outlier Prices Dropped | 2 |
+| Clean Listings | 20 |
+| Missing `year_built` Values | Preserved |
 
-### Task 2: SQLite Joins & `HAVING` (`housing_service.py`)
-1. `query_all_listings(db_path)`: `INNER JOIN listings` + `areas` on `area_id`.
-2. `query_area_summary(db_path, min_listings)`: `INNER JOIN` + `GROUP BY a.area_name, a.zone` + parameterized `HAVING COUNT(l.listing_id) >= ?`.
-3. `query_empty_areas(db_path)`: `LEFT JOIN` + `WHERE l.listing_id IS NULL` (must return `Bahria Town`).
+## Features
 
-### Task 3: Closest Home Matcher (`housing_service.py` -> `find_similar_homes`)
-1. Min-max scale `[bedrooms, sqft, price_crore]` onto a `0.0` to `1.0` ruler so Sq Ft (`1800`) does not drown out Bedrooms (`3`).
-2. Scale the buyer's target `[target_bedrooms, target_sqft, target_price_crore]` using the exact same `col_min` and `safe_span`.
-3. Compute **Euclidean distance** (`np.linalg.norm(home_vec - target_vec)`), convert to a `0..100%` `match_pct`, and return the Top `top_n` closest homes.
-   - *Why Euclidean distance instead of cosine similarity here?* Cosine ignores size/scale, so a `2 bed, 1000 sqft, 1.5 Cr` flat and a `4 bed, 2000 sqft, 3.0 Cr` house would score 100% identical!
+### 1. ETL Pipeline
+- Removes duplicate listings using `listing_id`.
+- Standardizes inconsistent neighborhood names.
+- Maps neighborhoods to their corresponding `area_id`.
+- Removes non-positive prices and statistical price outliers using the IQR method.
+- Preserves listings with missing `year_built` values.
+- Saves cleaned data into a SQLite database.
+- Generates a JSON data quality report.
+- Supports repeatable ETL execution.
 
-### Task 4: Honest Charts & "How to Read" Captions (`app.py`)
-1. Add **Bar Chart 1** (Median Price by Neighborhood, y-axis starting at `0`, value labels on bars).
-2. Add **Bar Chart 2** (Median Price by Bedrooms: `2 Bed`, `3 Bed`, `4 Bed`, `5 Bed`, y-axis starting at `0`).
-3. Add **Scatter Plot 3** (`sqft` vs `price_crore`, colored by `area_name`, legend titled `"Neighborhood"`).
-4. Add a short plain-English **"How to read"** explanation below every chart.
+### 2. SQLite Queries
+- Uses an INNER JOIN to retrieve listings with neighborhood information.
+- Uses `GROUP BY` and parameterized `HAVING` to summarize active neighborhoods.
+- Uses a LEFT JOIN to identify neighborhoods with zero listings.
 
----
+### 3. Similar Homes Matcher
+Finds properties matching buyer preferences using:
+- Number of bedrooms
+- Property size in square feet
+- Budget in PKR Crore
 
-## Quick Start & Verification
-```bash
-# 1. Activate your Week 2 virtual environment
-source week2/.venv/bin/activate
+Uses Min-Max scaling and Euclidean distance to calculate match percentages and return the closest homes.
 
-# 2. Run automated tests (all 3 should turn green once Tasks 1-3 are complete!)
-pytest -v week2/day2/04_takehome_karachi_housing/tests/test_housing.py
+### 4. Honest EDA Charts
 
-# 3. Launch your Streamlit app
-streamlit run week2/day2/04_takehome_karachi_housing/app.py
+The dashboard includes three visualizations:
+
+- **Median Price by Neighborhood:** Compares median property prices across neighborhoods.
+- **Median Price by Bedrooms:** Compares median prices for different bedroom categories.
+- **Property Size vs. Price:** Shows the relationship between property size and price, with neighborhoods distinguished by color.
+
+Each chart includes a short "How to read" explanation.
+
+### 5. Streamlit Dashboard
+
+The application provides four sections:
+
+1. Find Similar Homes
+2. Neighborhood SQL Explorer
+3. Honest EDA Charts
+4. Raw vs Clean ETL Audit
+
+## Tech Stack
+
+- Python
+- Pandas
+- NumPy
+- SQLite
+- Matplotlib
+- Seaborn
+- Streamlit
+- Pytest
+
+## Project Structure
+
+```text
+karachi-housing-finder/
+│
+├── data/
+│   ├── raw/
+│   │   ├── areas.csv
+│   │   └── listings_raw.csv
+│   │
+│   └── cleaned/
+│       ├── karachi_housing.db
+│       └── quality_report.json
+│
+├── tests/
+│   └── test_housing.py
+│
+├── app.py
+├── housing_service.py
+└── README.md
 ```
 
-## Optional Stretch Ideas (For Your GitHub Portfolio)
-- Add a **Price per Sq Ft** derived column (`price_crore * 10_000_000 / sqft`) to the comparison table.
-- Reuse this exact cleaned SQLite database next weekend in **Module 3** to train a Linear Regression model predicting Karachi home prices!
+*The cleaned database and quality report are generated when the ETL pipeline runs.*
+
+## Installation and Setup
+
+### 1. Clone the Repository
+
+```bash
+git clone <your-repository-url>
+cd karachi-housing-finder
+```
+
+### 2. Create a Virtual Environment
+
+```bash
+python -m venv .venv
+```
+
+Activate it on Windows:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+### 3. Install Dependencies
+
+```bash
+pip install pandas numpy streamlit matplotlib seaborn pytest
+```
+
+### 4. Run the ETL Pipeline
+
+```bash
+python -c "from housing_service import run_housing_etl; run_housing_etl()"
+```
+
+### 5. Run the Streamlit Application
+
+```bash
+streamlit run app.py
+```
+
+### 6. Run Automated Tests
+
+```bash
+pytest -v
+```
+
+## Test Results
+
+All three automated tests passed successfully:
+
+| Test | Result |
+|---|---|
+| ETL cleaning and repeatability | PASSED |
+| SQL joins and HAVING queries | PASSED |
+| Similar homes matcher | PASSED |
+
+**Final result: 3 passed.**
+
+## Learning Outcomes
+
+Through this project, I practiced:
+
+- Building repeatable ETL pipelines.
+- Cleaning and validating real-world datasets.
+- Working with SQLite and SQL joins.
+- Writing aggregate queries using `GROUP BY` and `HAVING`.
+- Implementing a similarity-matching algorithm using NumPy.
+- Creating data visualizations with Matplotlib and Seaborn.
+- Building interactive data applications using Streamlit.
+- Writing automated tests with Pytest.
+
+---
+
+**Project:** Karachi Housing Finder  
+**Program:** PSEB AI Engineering Bootcamp — Week 2 Take-Home Exercise

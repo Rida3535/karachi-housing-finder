@@ -60,7 +60,13 @@ def test_similar_homes_matcher(tmp_path: Path) -> None:
     run_housing_etl(areas_df, raw_listings_df, db_path)
 
     all_listings = query_all_listings(db_path)
-    matches = find_similar_homes(all_listings, target_bedrooms=3, target_sqft=1800, target_price_crore=3.8, top_n=3)
+    matches = find_similar_homes(
+        all_listings,
+        target_bedrooms=3,
+        target_sqft=1800,
+        target_price_crore=3.8,
+        top_n=3,
+    )
 
     assert len(matches) == 3
     # Closest homes to (3 bed, 1800 sqft, 3.8 Cr) should be H108 (3, 1750, 3.9) and H109 (3, 1800, 3.6)
